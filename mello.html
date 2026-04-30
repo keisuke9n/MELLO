@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MELLOJOY 在庫チェック</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+      background: #f7f3ee;
+      padding: 32px 16px;
+      margin: 0;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: auto;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 24px;
+    }
+
+    #status {
+      text-align: center;
+      margin: 16px 0 24px;
+      color: #666;
+    }
+
+    .controls {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 12px 20px;
+      font-weight: 700;
+      cursor: pointer;
+      background: #111;
+      color: #fff;
+    }
+
+    button.secondary {
+      background: #fff;
+      color: #111;
+      border: 1px solid #ddd;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 14px;
+    }
+
+    .item {
+      background: white;
+      border-radius: 16px;
+      padding: 18px;
+      text-align: center;
+      text-decoration: none;
+      color: #333;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+    }
+
+    .code {
+      font-size: 24px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: #e8f7e8;
+      color: #176b2c;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .url {
+      font-size: 12px;
+      color: #777;
+      margin-top: 8px;
+      word-break: break-all;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>MELLOJOY 在庫チェック</h1>
+
+    <div id="status">待機中</div>
+
+    <div class="controls">
+      <button onclick="startCheck()">チェック開始</button>
+      <button class="secondary" onclick="stopCheck()">停止</button>
+    </div>
+
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <script>
+    const base = "https://www.mellojoyjapan.com/products/mellojoy-";
+    const chars = [..."0123456789abcdefghijklmnopqrstuvwxyz"];
+
+    const intervalMs = 30000; // 30秒ごと
+    let timer = null;
+    let opened = new Set();
+
+    const grid = document.getElementById("grid");
+    const status = document.getElementById("status");
+
+    function makeCodes() {
+      return chars.map(c => c.repeat(3)); // 000, 111, aaa, bbb...
+    }
+
+    async function fetchPage(url) {
+      try {
+        const res = await fetch(url, {
+          method: "GET",
+          mode: "cors",
+          cache: "no-store"
+        });
+
+        if (!res.ok) return null;
+        return await res.text();
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function isAvailable(html) {
+      if (!html) return false;
+
+      const soldOutWords = [
+        "sold out",
+        "売り切れ",
+        "在庫切れ",
+        "out of stock",
+        "在庫なし"
+      ];
+
+      const buyWords = [
+        "add to cart",
+        "カートに追加",
+        "購入する",
+        "今すぐ購入",
+        "buy it now"
+      ];
+
+      const lower = html.toLowerCase();
+
+      const hasSoldOut = soldOutWords.some(w => lower.includes(w.toLowerCase()));
+      const hasBuy = buyWords.some(w => lower.includes(w.toLowerCase()));
+
+      return hasBuy && !hasSoldOut;
+    }
+
+    function playBeep() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.frequency.value = 880;
+      gain.gain.value = 0.08;
+
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    }
+
+    function addCard(code, url) {
+      if (document.getElementById("card-" + code)) return;
+
+      const a = document.createElement("a");
+      a.id = "card-" + code;
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.className = "item";
+
+      a.innerHTML = `
+        <div class="code">${code}</div>
+        <div class="badge">在庫あり候補</div>
+        <div class="url">${url}</div>
+      `;
+
+      grid.prepend(a);
+    }
+
+    async function checkOnce() {
+      const codes = makeCodes();
+      let checked = 0;
+      let found = 0;
+
+      for (const code of codes) {
+        const url = base + code;
+        status.textContent = `確認中... ${checked + 1}/${codes.length}：${code}`;
+
+        const html = await fetchPage(url);
+        const available = isAvailable(html);
+
+        checked++;
+
+        if (available) {
+          found++;
+          addCard(code, url);
+          playBeep();
+
+          if (!opened.has(url)) {
+            opened.add(url);
+            window.open(url, "_blank");
+          }
+        }
+      }
+
+      const now = new Date().toLocaleTimeString();
+      status.textContent = `${now} チェック完了｜確認 ${checked} 件｜在庫候補 ${found} 件`;
+    }
+
+    function startCheck() {
+      if (timer) return;
+
+      checkOnce();
+      timer = setInterval(checkOnce, intervalMs);
+      status.textContent = "チェック開始";
+    }
+
+    function stopCheck() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      status.textContent = "停止しました";
+    }
+  </script>
+</body>
+</html>
