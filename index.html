@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MELLOJOY 存在確認リンク</title>
+
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+      background: #f7f3ee;
+      margin: 0;
+      padding: 40px 20px;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: auto;
+    }
+
+    h1 {
+      text-align: center;
+    }
+
+    #status {
+      text-align: center;
+      color: #666;
+      margin: 16px 0 28px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 14px;
+    }
+
+    .item {
+      background: white;
+      border-radius: 14px;
+      padding: 18px;
+      text-align: center;
+      text-decoration: none;
+      color: #333;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+      transition: 0.2s;
+    }
+
+    .item:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 10px 24px rgba(0,0,0,0.12);
+    }
+
+    .code {
+      font-size: 22px;
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+
+    .url {
+      font-size: 12px;
+      color: #777;
+      word-break: break-all;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>MELLOJOY 存在する商品だけ表示</h1>
+    <div id="status">確認中...</div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <script>
+    const base = "https://www.mellojoyjapan.com/products/mellojoy-";
+    const chars = [..."0123456789abcdefghijklmnopqrstuvwxyz"];
+
+    const grid = document.getElementById("grid");
+    const status = document.getElementById("status");
+
+    let checked = 0;
+    let found = 0;
+
+    async function exists(url) {
+      try {
+        const res = await fetch(url, {
+          method: "GET",
+          mode: "cors"
+        });
+
+        return res.ok && !res.url.includes("404");
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function addCard(code, url) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.className = "item";
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+
+      a.innerHTML = `
+        <div class="code">${code}</div>
+        <div class="url">mellojoy-${code}</div>
+      `;
+
+      grid.appendChild(a);
+    }
+
+    async function run() {
+      for (const c of chars) {
+        const code = c.repeat(3);
+        const url = base + code;
+
+        const ok = await exists(url);
+
+        checked++;
+
+        if (ok) {
+          found++;
+          addCard(code, url);
+        }
+
+        status.textContent = `確認中... ${checked}/${chars.length} 件｜発見 ${found} 件`;
+      }
+
+      status.textContent = `完了：存在確認 ${checked} 件｜表示 ${found} 件`;
+    }
+
+    run();
+  </script>
+</body>
+</html>
